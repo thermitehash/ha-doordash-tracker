@@ -105,3 +105,41 @@ def test_extract_code_from_page_link_and_json():
     assert parser.extract_code_from_page('{"urlCode":"' + CODE.upper() + '"}') == CODE
     assert parser.extract_code_from_page('{\\"urlCode\\":\\"' + CODE + '\\"}') == CODE
     assert parser.extract_code_from_page("<p>" + CODE + "</p>") is None
+
+
+# Sample order ID only. Never put a real order link in this repo.
+ORDER = "1b2c3d4e-0000-4000-8000-123456789abc"
+ORDER_URL = (
+    "https://order.online/orders/" + ORDER.upper()
+    + "/track?utm_source=native_app_banner&web_consumer_id=dx_abc&dd_device_id=dx_abc"
+)
+
+
+def test_order_online_url_is_not_a_drive_code():
+    assert parser.extract_order_online(ORDER_URL) == ORDER
+    assert parser.extract_code(ORDER_URL) is None
+
+
+def test_order_online_without_scheme_or_track():
+    assert parser.extract_order_online("see order.online/orders/" + ORDER) == ORDER
+
+
+def test_order_online_none_for_drive_and_short_links():
+    assert parser.extract_order_online(parser.tracking_url(CODE)) is None
+    assert parser.extract_order_online(SHORT) is None
+    assert parser.extract_order_online("") is None
+
+
+def test_order_online_url_strips_ids():
+    assert parser.order_online_url(ORDER) == "https://order.online/orders/" + ORDER + "/track"
+
+
+def test_page_summary():
+    s = parser.page_summary(
+        '<html><head><title>Track order</title>'
+        '<script id="__NEXT_DATA__">{"x":1}</script></head>'
+        "<body><h1>Order placed</h1></body></html>"
+    )
+    assert "title='Track order'" in s
+    assert "__NEXT_DATA__" in s
+    assert "Order placed" in s.split("visible text=")[1]

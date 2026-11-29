@@ -36,5 +36,5 @@ class DoorDashStatusSensor(DoorDashEntity, SensorEntity):
             "detail": data.get("detail", ""),
             "eta": data.get("eta", ""),
             "destination": data.get("destination", ""),
-            "tracking": self.coordinator.url_code is not None,
+            "tracking": self.coordinator.tracking,
         }
