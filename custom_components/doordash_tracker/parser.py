@@ -29,6 +29,17 @@ ADDRESS_LABEL_RE = re.compile(
     r"\s*[:\-]?\s*(.*)$",
     re.I,
 )
+# order.online pages: <span data-testid="address-text" aria-label="<address>">
+ADDRESS_ATTR_RE = re.compile(
+    r'data-testid="address-text"[^>]*?aria-label="([^"]{5,200})"'
+)
+# order.online pages embed delivery times as UTC ISO timestamps in escaped
+# JSON, e.g. \"estimatedDeliveryTime\":\"2026-01-01T16:36:54Z\".
+_TS = r'\\?"\s*:\s*\\?"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)'
+ETA_KEYS = ("estimatedDeliveryTime", "maxEstimatedDeliveryTime", "minEstimatedDeliveryTime")
+ETA_JSON_RES = [re.compile(r"\b" + key + _TS) for key in ETA_KEYS]
+DELIVERED_JSON_RE = re.compile(r"\bactualDeliveryTime" + _TS)
+STEP_RE = re.compile(r"Step\s+(\d)\s+out\s+of\s+(\d)")
 ADDRESS_JSON_RE = re.compile(
     r'"(?:printableAddress|formattedAddress|dropoffAddress|deliveryAddress)"\s*:\s*"([^"]{5,200})"'
 )
@@ -104,6 +115,9 @@ def extract_destination(raw: str, segments: list[str]) -> str:
     rest of that node or the next one), then for an address field in embedded
     JSON.
     """
+    match = ADDRESS_ATTR_RE.search(raw)
+    if match:
+        return _clean(html.unescape(match.group(1)))
     for i, seg in enumerate(segments):
         match = ADDRESS_LABEL_RE.match(seg)
         if not match:
@@ -123,6 +137,15 @@ def extract_destination(raw: str, segments: list[str]) -> str:
     return ""
 
 
+def extract_eta_utc(raw: str) -> str:
+    """Return the estimated delivery time (UTC ISO string) from embedded JSON, or ""."""
+    for regex in ETA_JSON_RES:
+        match = regex.search(raw or "")
+        if match:
+            return match.group(1)
+    return ""
+
+
 def parse(raw: str) -> dict | None:
     """Parse tracking-page HTML. Returns None if no step indicator is found."""
     text = re.sub(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", raw)
@@ -134,7 +157,7 @@ def parse(raw: str) -> dict | None:
     text = html.unescape(re.sub(r"<[^>]+>", " ", text))
     flat = re.sub(r"\s+", " ", text)
 
-    step_match = re.search(r"Step\s+(\d)\s+out\s+of\s+(\d)", flat)
+    step_match = STEP_RE.search(flat)
     if not step_match:
         return None
     step = int(step_match.group(1))
@@ -142,16 +165,19 @@ def parse(raw: str) -> dict | None:
     if total != 4:  # normalize if DoorDash changes the step count
         step = max(1, min(4, round(step * 4 / total)))
 
-    detail_match = re.match(
-        r"\s*[:\-]?\s*([A-Z][^.!]{4,150}[.!])", flat[step_match.end():]
-    )
+    # Some pages repeat the step text ("Step 3 out of 4 : Step 3 out of 4 ...").
+    after = flat[step_match.end():]
+    repeat = re.match(r"\s*[:\-]?\s*" + STEP_RE.pattern, after)
+    if repeat:
+        after = after[repeat.end():]
+    detail_match = re.match(r"\s*[:\-]?\s*([A-Z][^.!]{4,150}[.!])", after)
     detail = detail_match.group(1).strip() if detail_match else ""
     detail_low = detail.lower()
 
     label = LABELS.get(step, "DOORDASH")
     if step < 4 and ("arriving" in detail_low or "almost there" in detail_low):
         label = "ARRIVING NOW"
-    if "delivered" in detail_low:
+    if "delivered" in detail_low or DELIVERED_JSON_RE.search(raw):
         step, label = 4, "DELIVERED"
 
     eta = ""
@@ -168,5 +194,7 @@ def parse(raw: str) -> dict | None:
         "label": label,
         "detail": detail[:200],
         "eta": eta,
+        # UTC; the caller turns it into a local clock time and replaces eta.
+        "eta_utc": extract_eta_utc(raw),
         "destination": extract_destination(raw, segments),
     }

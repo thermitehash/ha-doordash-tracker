@@ -34,6 +34,7 @@ def test_step_two_with_clock_eta():
         "label": "TO THE STORE",
         "detail": "Your driver is heading to the store.",
         "eta": "12:41 PM",
+        "eta_utc": "",
         "destination": "",
     }
 
@@ -143,3 +144,43 @@ def test_page_summary():
     assert "title='Track order'" in s
     assert "__NEXT_DATA__" in s
     assert "Order placed" in s.split("visible text=")[1]
+
+
+# Shaped like an order.online tracking page (sample values only).
+ORDER_ONLINE_PAGE = (
+    '<h1 data-testid="order-status"><span aria-hidden="true">Heading to you</span>'
+    '<span>status update</span></h1>'
+    '<span class="VisuallyHiddenText">Step 3 out of 4</span><div>:</div>'
+    '<span>Step 3 out of 4</span><p>Your driver is on the way. We\'ll let you know.</p>'
+    '<span>Address</span><span data-testid="address-text" aria-label="123 Main St Springfield, IL, 62701">'
+    '<span>123 Main St</span><span>Springfield, IL, 62701</span></span>'
+    '<script>self.__next_f.push([1,"56:{\\"type\\":\\"range\\",'
+    '\\"estimatedDeliveryTime\\":\\"2026-01-01T16:36:54Z\\",'
+    '\\"actualDeliveryTime\\":\\"$undefined\\",'
+    '\\"maxEstimatedDeliveryTime\\":\\"2026-01-01T16:36:54Z\\",'
+    '\\"minEstimatedDeliveryTime\\":\\"2026-01-01T16:33:54Z\\"}"])</script>'
+)
+
+
+def test_order_online_page():
+    r = parser.parse(ORDER_ONLINE_PAGE)
+    assert r["state"] == "3" and r["label"] == "ON THE WAY"
+    assert r["detail"] == "Your driver is on the way."
+    assert r["destination"] == "123 Main St Springfield, IL, 62701"
+    assert r["eta_utc"] == "2026-01-01T16:36:54Z"
+
+
+def test_order_online_eta_falls_back_to_max_then_min():
+    page = ORDER_ONLINE_PAGE.replace("estimatedDeliveryTime\\\":\\\"2026", "estimatedDeliveryTime\\\":\\\"$undefined\\\",\\\"x\\\":\\\"2026", 1)
+    assert parser.extract_eta_utc(page) == "2026-01-01T16:36:54Z"
+    assert parser.extract_eta_utc('\\"minEstimatedDeliveryTime\\":\\"2026-01-01T16:33:54Z\\"') == "2026-01-01T16:33:54Z"
+    assert parser.extract_eta_utc('{"estimatedDeliveryTime":"$undefined"}') == ""
+
+
+def test_order_online_delivered_from_actual_time():
+    page = ORDER_ONLINE_PAGE.replace(
+        'actualDeliveryTime\\\":\\\"$undefined', 'actualDeliveryTime\\\":\\\"2026-01-01T16:35:10.123Z'
+    )
+    assert page != ORDER_ONLINE_PAGE
+    r = parser.parse(page)
+    assert r["state"] == "4" and r["label"] == "DELIVERED"
