@@ -195,6 +195,12 @@ class DoorDashCoordinator(DataUpdateCoordinator[dict]):
                 else "no step found (expired link or bot check)"
             )
             return {**IDLE, "state": STATE_ERROR, "detail": detail}
+        if eta_utc := parsed.pop("eta_utc", ""):
+            if when := dt_util.parse_datetime(eta_utc):
+                local = dt_util.as_local(when)
+                parsed["eta"] = f"{local.hour % 12 or 12}:{local.minute:02d} " + (
+                    "AM" if local.hour < 12 else "PM"
+                )
         return parsed
 
     async def _save_debug_page(self, raw: str) -> None:

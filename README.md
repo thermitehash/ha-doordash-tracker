@@ -2,7 +2,7 @@
 
 Follow a **DoorDash Drive** tracking link (the `drd.sh/…` short link or `doordash.com/orders/drive?urlCode=…` link sent by SMS) inside Home Assistant, with an optional blueprint that shows a temporary takeover on a **Vestaboard Note**.
 
-> Unofficial. DoorDash has no consumer API; this reads the public tracking page that the link opens. It works only for Drive links (merchant-dispatched orders), not orders placed in the DoorDash app.
+> Unofficial. DoorDash has no consumer API; this reads the public tracking page that the link opens. It works for Drive links (merchant-dispatched orders) and order.online tracking links, not orders placed in the DoorDash app.
 
 ## Install (HACS custom repository)
 
@@ -32,7 +32,7 @@ The integration's icon ships in `custom_components/doordash_tracker/brand/` and 
 
 `error` with `detail: no step found` usually means an expired link or an anti-bot challenge.
 
-**order.online orders:** some merchants (Starbucks, for one) send a `drd.sh` link that opens `order.online/orders/…/track` instead of the Drive page. From v0.1.7 these links are recognized, but their page isn't read yet: the sensor shows `error` with `detail: order.online page not supported yet`.
+**order.online orders:** some merchants (Starbucks, for one) send a `drd.sh` link that opens `order.online/orders/…/track` instead of the Drive page. These are supported from v0.1.7. From v0.1.8 the sensor also reads their ETA (DoorDash's latest estimate, in your Home Assistant time zone), drop-off address and delivered state.
 
 **Debugging:** turn on debug logging for DoorDash Tracker (Settings → Devices & Services → DoorDash Tracker → ⋮ → Enable debug logging). The log then shows where short links redirect and a summary of each page fetched, and the last page fetched is saved as `doordash_tracker_last_page.html` in your config folder. That file holds your order details and address, so share it with care and turn debug logging off when done.
 
