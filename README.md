@@ -32,6 +32,10 @@ The integration's icon ships in `custom_components/doordash_tracker/brand/` and 
 
 `error` with `detail: no step found` usually means an expired link or an anti-bot challenge.
 
+**order.online orders:** some merchants (Starbucks, for one) send a `drd.sh` link that opens `order.online/orders/…/track` instead of the Drive page. From v0.1.7 these links are recognized, but their page isn't read yet: the sensor shows `error` with `detail: order.online page not supported yet`.
+
+**Debugging:** turn on debug logging for DoorDash Tracker (Settings → Devices & Services → DoorDash Tracker → ⋮ → Enable debug logging). The log then shows where short links redirect and a summary of each page fetched, and the last page fetched is saved as `doordash_tracker_last_page.html` in your config folder. That file holds your order details and address, so share it with care and turn debug logging off when done.
+
 ## Vestaboard Note blueprint
 
 [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fthrivestorm2%2Fha-doordash-tracker%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdoordash_tracker%2Fvestaboard_note_display.yaml)

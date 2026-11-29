@@ -1,4 +1,4 @@
-"""Pure parsing helpers for DoorDash Drive tracking pages (no Home Assistant imports)."""
+"""Pure parsing helpers for DoorDash tracking pages (no Home Assistant imports)."""
 from __future__ import annotations
 
 import html
@@ -8,6 +8,12 @@ CODE_RE = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 # SMS texts often carry a short link (https://drd.sh/<id>) that redirects to
 # the tracking page.
 SHORT_LINK_RE = re.compile(r"(?:https?://)?drd\.sh/[A-Za-z0-9_-]+", re.I)
+# Orders placed on a merchant's order.online site (e.g. Starbucks) track at
+# https://order.online/orders/<order UUID>/track. That UUID is an order ID, not
+# a Drive urlCode, and the page is a different one.
+ORDER_ONLINE_RE = re.compile(
+    r"order\.online/orders/(" + CODE_RE.pattern + r")", re.I
+)
 PAGE_CODE_RE = re.compile(
     r"urlCode(?:=|\\?[\"']\s*:\s*\\?[\"'])(" + CODE_RE.pattern + r")"
 )
@@ -28,9 +34,20 @@ ADDRESS_JSON_RE = re.compile(
 )
 
 
-def extract_code(value: str | None) -> str | None:
-    """Return the urlCode UUID from a full tracking URL or a bare code."""
+def extract_order_online(value: str | None) -> str | None:
+    """Return the order UUID from an order.online tracking URL, if present."""
     if not value:
+        return None
+    match = ORDER_ONLINE_RE.search(value)
+    return match.group(1).lower() if match else None
+
+
+def extract_code(value: str | None) -> str | None:
+    """Return the Drive urlCode UUID from a full tracking URL or a bare code.
+
+    An order.online URL's UUID is an order ID, not a urlCode, so it is ignored.
+    """
+    if not value or extract_order_online(value):
         return None
     match = CODE_RE.search(value)
     return match.group(0).lower() if match else None
@@ -56,6 +73,24 @@ def extract_code_from_page(raw: str) -> str | None:
 def tracking_url(code: str) -> str:
     """Build the minimal tracking URL (strips device/consumer IDs)."""
     return f"https://www.doordash.com/orders/drive?urlCode={code}"
+
+
+def order_online_url(order_id: str) -> str:
+    """Build the minimal order.online tracking URL (strips device/consumer IDs)."""
+    return f"https://order.online/orders/{order_id}/track"
+
+
+def page_summary(raw: str, limit: int = 1500) -> str:
+    """Describe a fetched page for debug logs, without dumping all of it."""
+    raw = raw or ""
+    title = re.search(r"(?is)<title[^>]*>(.*?)</title>", raw)
+    scripts = re.findall(r'(?i)<script[^>]*\bid="([^"]+)"', raw)
+    text = re.sub(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", raw)
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text))).strip()
+    return (
+        f"{len(raw)} bytes; title={_clean(title.group(1)) if title else ''!r}; "
+        f"script ids={scripts[:10]}; visible text={text[:limit]!r}"
+    )
 
 
 def _clean(value: str) -> str:
